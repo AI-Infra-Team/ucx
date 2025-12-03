@@ -5,7 +5,7 @@
 TAGS
 test/test
 Makefile
-Makefile.in
+# Makefile.in
 aclocal.m4
 compile
 config.guess
