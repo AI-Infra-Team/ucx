@@ -29,8 +29,6 @@
 #include <dlfcn.h>
 
 
-#define UCP_RSC_CONFIG_ALL    "all"
-
 #define UCP_AM_HANDLER_FOREACH(_macro) \
     _macro(UCP_AM_ID_WIREUP) \
     _macro(UCP_AM_ID_EAGER_ONLY) \
@@ -485,6 +483,13 @@ static ucs_config_field_t ucp_context_config_table[] = {
    "ucp_worker_query() routines.",
    ucs_offsetof(ucp_context_config_t, worker_addr_version),
    UCS_CONFIG_TYPE_ENUM(ucp_object_versions)},
+
+  {"WORKER_ADDR_NET_DEVICES", "",
+   "Restrict which network device addresses are packed into the worker address.\n"
+   "This affects how remote peers connect to this process, but does not limit\n"
+   "local device selection for outgoing connections.",
+   ucs_offsetof(ucp_context_config_t, worker_addr_net_devices),
+   UCS_CONFIG_TYPE_STRING_ARRAY},
 
   {"PROTO_INFO", "n",
    "Enable printing protocols information. The value is interpreted as follows:\n"

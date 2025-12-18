@@ -28,6 +28,7 @@
 #include <ucs/sys/string.h>
 #include <ucs/type/param.h>
 
+#define UCP_RSC_CONFIG_ALL "all"
 
 /* Hash map of rcaches which contain imported memory handles got from peers */
 KHASH_TYPE(ucp_context_imported_mem_hash, uint64_t, ucs_rcache_t*);
@@ -176,6 +177,8 @@ typedef struct ucp_context_config {
     int                                    rkey_mpool_max_md;
     /** Worker address format version */
     ucp_object_version_t                   worker_addr_version;
+    /** Network devices to include in worker address (empty means all). */
+    ucs_config_names_array_t               worker_addr_net_devices;
     /** Threshold for enabling RNDV data split alignment */
     size_t                                 rndv_align_thresh;
     /** Print protocols information */

@@ -125,6 +125,38 @@ static ucs_config_field_t uct_tcp_iface_config_table[] = {
 
 static UCS_CLASS_DEFINE_DELETE_FUNC(uct_tcp_iface_t, uct_iface_t);
 
+static int uct_tcp_iface_has_default_route(const uct_tcp_iface_t *iface)
+{
+    struct sockaddr_storage default_addr = {0};
+    unsigned ndev_index;
+    ucs_status_t status;
+
+    status = ucs_ifname_to_index(iface->if_name, &ndev_index);
+    if (status != UCS_OK) {
+        return 0;
+    }
+
+    default_addr.ss_family = iface->config.ifaddr.ss_family;
+    if (default_addr.ss_family == AF_INET) {
+        ((struct sockaddr_in*)&default_addr)->sin_family      = AF_INET;
+        ((struct sockaddr_in*)&default_addr)->sin_addr.s_addr = htonl(INADDR_ANY);
+    } else if (default_addr.ss_family == AF_INET6) {
+        ((struct sockaddr_in6*)&default_addr)->sin6_family = AF_INET6;
+        ((struct sockaddr_in6*)&default_addr)->sin6_addr   = in6addr_any;
+    } else {
+        return 0;
+    }
+
+    /* Detect whether a default route (prefix length 0) exists for this netif:
+     * - allow_default_gw=1: default gateway route is considered
+     * - allow_default_gw=0: default gateway route is ignored
+     */
+    return ucs_netlink_route_exists((int)ndev_index,
+                                    (const struct sockaddr*)&default_addr, 1) &&
+           !ucs_netlink_route_exists((int)ndev_index,
+                                     (const struct sockaddr*)&default_addr, 0);
+}
+
 static ucs_status_t uct_tcp_iface_get_device_address(uct_iface_h tl_iface,
                                                      uct_device_addr_t *addr)
 {
@@ -139,8 +171,12 @@ static ucs_status_t uct_tcp_iface_get_device_address(uct_iface_h tl_iface,
     dev_addr->flags     = 0;
     dev_addr->sa_family = saddr->sa_family;
 
-    /* Default gateway is not relevant for IPoIB interfaces */
-    if (!ucs_netif_is_ipoib(iface->if_name)) {
+    /* Allow checking reachability via default gateway only for the interface
+     * which has a default route. This avoids false-positive reachability
+     * results for secondary NICs when a default route exists on another netif.
+     */
+    if (!ucs_netif_is_ipoib(iface->if_name) &&
+        uct_tcp_iface_has_default_route(iface)) {
         dev_addr->flags |= UCT_TCP_DEVICE_ADDR_FLAG_ALLOW_DEFAULT_GW;
     }
 

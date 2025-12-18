@@ -2990,6 +2990,9 @@ static ucs_status_t ucp_worker_address_pack(ucp_worker_h worker,
     ucp_tl_bitmap_t tl_bitmap;
     ucp_rsc_index_t tl_id;
     const uct_iface_attr_t *iface_attr;
+    unsigned dev_index;
+    int filter_allow_all;
+    int has_net_device;
 
     /* Make sure that UUID is packed to the address intended for the user,
      * because ucp_worker_address_query routine assumes that uuid is always
@@ -3007,6 +3010,56 @@ static ucs_status_t ucp_worker_address_pack(ucp_worker_h worker,
         }
     } else {
         UCS_STATIC_BITMAP_SET_ALL(&tl_bitmap);
+    }
+
+    if (context->config.ext.worker_addr_net_devices.count > 0) {
+        filter_allow_all = 0;
+        for (dev_index = 0; dev_index < context->config.ext.worker_addr_net_devices.count;
+             ++dev_index) {
+            if (!strcmp(context->config.ext.worker_addr_net_devices.names[dev_index],
+                        UCP_RSC_CONFIG_ALL)) {
+                filter_allow_all = 1;
+                break;
+            }
+        }
+
+        if (!filter_allow_all) {
+            UCS_STATIC_BITMAP_FOR_EACH_BIT(tl_id, &context->tl_bitmap) {
+                const uct_tl_resource_desc_t *resource = &context->tl_rscs[tl_id].tl_rsc;
+
+                if (resource->dev_type != UCT_DEVICE_TYPE_NET) {
+                    continue;
+                }
+
+                for (dev_index = 0; dev_index < context->config.ext.worker_addr_net_devices.count;
+                     ++dev_index) {
+                    if (!strcmp(context->config.ext.worker_addr_net_devices.names[dev_index],
+                                resource->dev_name)) {
+                        break;
+                    }
+                }
+
+                if (dev_index == context->config.ext.worker_addr_net_devices.count) {
+                    UCS_STATIC_BITMAP_RESET(&tl_bitmap, tl_id);
+                }
+            }
+        }
+
+        has_net_device = 0;
+        UCS_STATIC_BITMAP_FOR_EACH_BIT(tl_id, &context->tl_bitmap) {
+            const uct_tl_resource_desc_t *resource = &context->tl_rscs[tl_id].tl_rsc;
+            if ((resource->dev_type == UCT_DEVICE_TYPE_NET) &&
+                UCS_STATIC_BITMAP_GET(tl_bitmap, tl_id)) {
+                has_net_device = 1;
+                break;
+            }
+        }
+
+        if (!has_net_device) {
+            ucs_warn("worker %p: WORKER_ADDR_NET_DEVICES filtered out all "
+                     "network devices from worker address",
+                     worker);
+        }
     }
 
     return ucp_address_pack(worker, NULL, &tl_bitmap, flags,
